@@ -1,0 +1,13 @@
+// Pruebas de las reglas del servidor, con el emulador de Firebase en marcha:  node pruebas/reglas.js
+const {initializeTestEnvironment,assertFails:F,assertSucceeds:S}=require('@firebase/rules-unit-testing'),fs=require('fs');
+const {doc,setDoc,getDoc,getDocs,deleteDoc,collection,query,orderBy,limit,serverTimestamp:T,Timestamp}=require('firebase/firestore');
+(async()=>{const e=await initializeTestEnvironment({projectId:'demo-reglas',firestore:{rules:fs.readFileSync(__dirname+'/../servidor/firestore.rules','utf8'),host:'127.0.0.1',port:8080}});await e.clearFirestore();
+const a=e.authenticatedContext('ana').firestore(),b=e.authenticatedContext('beto').firestore(),x=e.unauthenticatedContext().firestore(),w=Math.floor((Math.floor(Date.now()/864e5)+3)/7);
+const t=(d,u,s=w)=>doc(d,'torneo/'+s+'/tiempos/'+u),v=(ms,n='Ana')=>({n,ms,at:T()}),g=(d,u)=>doc(d,'guardado/'+u),q=(rev,d='{}')=>({d,rev,at:T()});let n=0,mal=0;
+const P=async(k,p)=>{n++;try{await p}catch(z){mal++;console.log('MAL',k,z.message.slice(0,200))}};
+await P('pone',S(setDoc(t(a,'ana'),v(120000))));await P('mejora',S(setDoc(t(a,'ana'),v(110000))));await P('empeora',F(setDoc(t(a,'ana'),v(115000))));await P('nombre',S(setDoc(t(a,'ana'),v(110000,'Añá 2'))));
+await P('ajeno',F(setDoc(t(b,'ana'),v(100000))));await P('sin cuenta',F(setDoc(t(x,'ana'),v(100000))));await P('imposible',F(setDoc(t(b,'beto'),v(1000))));await P('decimal',F(setDoc(t(b,'beto'),v(100000.5))));await P('texto',F(setDoc(t(b,'beto'),v('100000'))));
+await P('semana pasada',F(setDoc(t(b,'beto',w-1),v(100000))));await P('semana futura',F(setDoc(t(b,'beto',w+1),v(100000))));await P('html',F(setDoc(t(b,'beto'),v(100000,'<b>x'))));await P('largo',F(setDoc(t(b,'beto'),v(100000,'a'.repeat(15)))));await P('campo extra',F(setDoc(t(b,'beto'),{...v(100000),z:1})));await P('fecha falsa',F(setDoc(t(b,'beto'),{n:'Bea',ms:100000,at:Timestamp.fromMillis(1)})));
+await P('borra ajeno',F(deleteDoc(t(b,'ana'))));await P('tabla publica',S(getDocs(query(collection(x,'torneo/'+w+'/tiempos'),orderBy('ms'),limit(50)))));await P('tabla sin limite',F(getDocs(collection(x,'torneo/'+w+'/tiempos'))));
+await P('guarda',S(setDoc(g(a,'ana'),q(1))));await P('guarda 2',S(setDoc(g(a,'ana'),q(2))));await P('rev repetida',F(setDoc(g(a,'ana'),q(2))));await P('salta rev',F(setDoc(g(a,'ana'),q(9))));await P('lee ajeno',F(getDoc(g(b,'ana'))));await P('escribe ajeno',F(setDoc(g(b,'ana'),q(3))));await P('empieza en 5',F(setDoc(g(b,'beto'),q(5))));await P('enorme',F(setDoc(g(b,'beto'),q(1,'x'.repeat(200001)))));await P('otra coleccion',F(setDoc(doc(a,'cosas/1'),{a:1})));await P('borra lo suyo',S(deleteDoc(g(a,'ana'))));
+console.log(n-mal+'/'+n+' reglas bien');await e.cleanup();process.exit(mal?1:0)})();
